@@ -1,6 +1,5 @@
 # marinekit
 
-
 **Human Note: This is AI slop, full stop. I started this project to assist with my other personal projects, but do not take it as a polished product or trust it implicitly for any use-case.**
 
 **Provenance:** an AI model (Claude, from Anthropic, through Claude Code) writes almost all of the
