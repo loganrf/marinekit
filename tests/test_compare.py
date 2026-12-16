@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("solidcraft")
 
-from marinekit.compare import LIMITS, _change, group_name  # noqa: E402
+from marinekit.compare import LIMITS, _change, group_name
 
 
 def test_group_names():
