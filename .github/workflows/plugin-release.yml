@@ -1,0 +1,175 @@
+name: plugin release
+
+# A reusable workflow: the release of a plugin repository (Shipshape, Subshape). Moved from
+# Shipshape's release.yml in Shipshape 0.8.0. The plugin repository keeps a short release.yml with
+# its triggers; it calls this workflow at a marinekit tag:
+#
+#   jobs:
+#     release:
+#       uses: loganrf/marinekit/.github/workflows/plugin-release.yml@v0.4.0
+#       with:
+#         plugin: shipshape
+#         title: Shipshape
+#         tag: ${{ github.event.inputs.tag }}
+#       permissions:
+#         contents: write
+#
+# It builds one plugin package for each SolidCraft version in plugin/hosts.json
+# (<id>-plugin-<version>-solidcraft-<major.minor>.zip) and checks each on its SolidCraft.
+# The package of the newest SolidCraft is also <id>-<version>.zip: the SolidCraft Workshop
+# (solidcraft-workshop.json) and SolidCraft's update check take this name.
+# - A pushed tag v<version> makes a GitHub release with the package.
+# - A manual run with a tag does the same, and makes the tag on that commit.
+# - Any other run (no tag) only builds: the package is a workflow artifact.
+# <version> is the version in plugin/<id>/plugin.json. The tag must agree with it.
+# The tools (marinekit.tools) come from the marinekit pin in the plugin's pyproject.toml.
+
+on:
+  workflow_call:
+    inputs:
+      plugin:
+        description: "The plugin id (its folder is plugin/<id>)."
+        required: true
+        type: string
+      title:
+        description: "The plugin name in the release title, for example Shipshape."
+        required: true
+        type: string
+      tag:
+        description: "A tag to release from a manual run. Blank: the pushed tag, or build only."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: version, tag and SolidCraft versions
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      hosts: ${{ steps.version.outputs.hosts }}
+      newest: ${{ steps.version.outputs.newest }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: The marinekit tools of the plugin's pin
+        run: |
+          pin="$(python3 -c "import tomllib; d = tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']; print(next(x for x in d if x.startswith('marinekit')).replace('[host]', ''))")"
+          pip install --no-deps "$pin"
+      - name: Version and tag
+        id: version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          PLUGIN: ${{ inputs.plugin }}
+        run: |
+          version="$(python3 -c "import json; print(json.load(open('plugin/$PLUGIN/plugin.json'))['version'])")"
+          tag=""
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then tag="$GITHUB_REF_NAME"; fi
+          if [ -n "${INPUT_TAG:-}" ]; then tag="$INPUT_TAG"; fi
+          if [ -n "$tag" ] && [ "$tag" != "v$version" ]; then
+            echo "::error::The tag $tag does not agree with the plugin version $version (plugin/$PLUGIN/plugin.json). Use the tag v$version, or change the version first."
+            exit 1
+          fi
+          python3 plugin/hosts.py check
+          python3 plugin/workshop.py check
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "newest=$(python3 plugin/hosts.py newest)" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "hosts=$(python3 plugin/hosts.py matrix)" >> "$GITHUB_OUTPUT"
+
+  package:
+    name: plugin package (SolidCraft ${{ matrix.host.minor }})
+    needs: version
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        host: ${{ fromJSON(needs.version.outputs.hosts) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/solidcraft
+          key: solidcraft-cli-${{ runner.os }}-${{ matrix.host.solidcraft }}
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-tools
+      - run: pip install -e '.[test]' "solidcraft==${{ matrix.host.pip }}"
+      - run: plugin/package.sh "${{ matrix.host.solidcraft }}"
+      - name: Test cases of the plugin
+        run: solidcraft plugin test "plugin/${{ inputs.plugin }}" --require-cases
+      - name: Name and check the package
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          HOST: ${{ matrix.host.minor }}
+          NEWEST: ${{ needs.version.outputs.newest == matrix.host.solidcraft }}
+          PLUGIN: ${{ inputs.plugin }}
+        run: |
+          mkdir release
+          name="$PLUGIN-plugin-$VERSION-solidcraft-$HOST.zip"
+          cp "plugin/dist/$PLUGIN-solidcraft-$HOST.zip" "release/$name"
+          solidcraft plugin check "release/$name"
+          (cd release && sha256sum "$name" > "$name.sha256")
+          if [ "$NEWEST" = "true" ]; then
+            # The Workshop and update-check package: the same zip, named <id>-<version>.zip.
+            cp "release/$name" "release/$PLUGIN-$VERSION.zip"
+            (cd release && sha256sum "$PLUGIN-$VERSION.zip" > "$PLUGIN-$VERSION.zip.sha256")
+            python3 plugin/workshop.py check-release release
+          fi
+          cat release/*.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.plugin }}-plugin-${{ needs.version.outputs.version }}-solidcraft-${{ matrix.host.minor }}
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    name: GitHub release
+    needs: [version, package]
+    if: needs.version.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: The marinekit tools of the plugin's pin
+        run: |
+          pin="$(python3 -c "import tomllib; d = tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']; print(next(x for x in d if x.startswith('marinekit')).replace('[host]', ''))")"
+          pip install --no-deps "$pin"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.plugin }}-plugin-${{ needs.version.outputs.version }}-solidcraft-*
+          merge-multiple: true
+          path: release
+      - name: Make the release, or put the files on the release that is there
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PLUGIN: ${{ inputs.plugin }}
+          TITLE: ${{ inputs.title }}
+        run: |
+          ls release
+          python3 plugin/workshop.py check-release release
+          hosts="$(ls release/*-solidcraft-*.zip | sed -E 's/.*-solidcraft-([0-9.]+)\.zip/\1/' | paste -sd, - | sed 's/,/, /g')"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+          else
+            gh release create "$TAG" release/* --target "$GITHUB_SHA" \
+              --title "$TITLE plugin $VERSION" --generate-notes \
+              --notes "Install: take the package for your SolidCraft version ($hosts): $PLUGIN-plugin-$VERSION-solidcraft-<your major.minor>.zip. For a SolidCraft version between two of these, take the older one. $PLUGIN-$VERSION.zip is the package for the newest of these versions (the SolidCraft Workshop and SolidCraft's update check use it). In SolidCraft, open File › Plugins…, click Install plugin… and select the package. The README has the steps for the command line."
+          fi
