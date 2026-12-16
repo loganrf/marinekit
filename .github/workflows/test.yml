@@ -21,6 +21,27 @@ jobs:
       - run: pip install -e '.[test]'
       - run: python -m pytest -q
 
+  host:
+    # Layer 2 with SolidCraft (the floating core: tests/test_floating.py). The versions are the
+    # ones that both plugins support (their plugin/hosts.json).
+    name: python with SolidCraft ${{ matrix.solidcraft }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        solidcraft: ["0.62.*", "0.65.*"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/solidcraft
+          key: solidcraft-cli-${{ runner.os }}-${{ matrix.solidcraft }}
+      - run: pip install -e '.[host,test]' "solidcraft==${{ matrix.solidcraft }}"
+      - run: python -m pytest -q
+
   rust:
     runs-on: ubuntu-latest
     steps:
@@ -28,3 +49,4 @@ jobs:
       - run: cargo test --workspace
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo build --release -p marinekit-host --target wasm32-unknown-unknown
+      - run: cargo build --release -p marinekit-host --target wasm32-unknown-unknown --features host-0-65

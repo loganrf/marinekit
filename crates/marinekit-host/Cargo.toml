@@ -12,3 +12,9 @@ marinekit-core = { path = "../marinekit-core" }
 serde_json.workspace = true
 wit-bindgen = "0.63"
 miniz_oxide = "0.8"
+
+# Host features: code that only one SolidCraft version needs. The plugin crate turns them on from
+# its own feature of the same name (Shipshape: `host-0-65 = ["marinekit-host/host-0-65"]`).
+[features]
+# SolidCraft 0.65: the inclined waterplane cuts the whole hull, not halves cut at x_ref (stab.rs).
+host-0-65 = []
