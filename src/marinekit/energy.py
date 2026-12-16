@@ -311,3 +311,61 @@ def hotel_share_note(point: EnergyPoint, drive: Drive, battery: Battery) -> str 
     if drive.hotel / battery.eta_bus > 0.5 * point.p_draw_kw:
         return f"the hotel load is more than half of the battery power at {point.speed:g} kn"
     return None
+
+
+# -- battery sizing (EL3) ------------------------------------------------------------------------
+
+
+@dataclass
+class Sizing:
+    """The battery for a target range at one speed."""
+
+    speed: float                 # kn
+    target_range_nm: float
+    pb_kw: float
+    p_draw_kw: float             # kW from the battery at the speed
+    energy_kwh: float            # nominal energy
+    mass_kg: float
+    volume_l: float
+    specific_energy: float       # Wh/kg
+    energy_density: float        # Wh/L
+    endurance_h: float
+    range_nm: float              # with the sized battery (the check, V-13)
+    c_rate_sets_size: bool
+    notes: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def size_battery(speed: float, pb_kw: float, target_range_nm: float, battery: Battery, drive: Drive,
+                 specific_energy: float | None = None, energy_density: float | None = None) -> Sizing:
+    """The nominal battery energy that gives ``target_range_nm`` at ``speed`` (kn) and ``pb_kw``.
+    ``battery`` gives the chemistry and the factors; its energy is not used.
+
+    With r = E / (P H) (the rated current over the current), the endurance is f E / P for r >= 1 and
+    f H r^k below, so E comes in closed form. If the C-rate limit needs more, E = P / C."""
+    if speed <= 0:
+        raise ValueError("speed must be above 0")
+    if target_range_nm <= 0:
+        raise ValueError("target range must be above 0")
+    preset = CHEMISTRY[battery.chemistry]
+    se = float(specific_energy or preset["specific_energy"])
+    ed = float(energy_density or preset["energy_density"])
+    if se <= 0 or ed <= 0:
+        raise ValueError("specific energy and energy density must be above 0")
+    p = energy_point(speed, pb_kw, battery, drive).p_draw_kw
+    t = target_range_nm / speed
+    f, h, k = battery.usable_fraction, battery.rated_hours, battery.peukert
+    energy = t * p / f if t >= f * h else (t / (f * h)) ** (1 / k) * p * h
+    notes = []
+    c_set = p / energy > battery.c_rate + 1e-12
+    if c_set:
+        energy = p / battery.c_rate
+        notes.append(f"the C-rate limit ({battery.c_rate:g}/h) sets the battery size: the range is more than "
+                     "the target")
+    sized = Battery(**{**{k2: v for k2, v in asdict(battery).items() if k2 != "defaults"}, "energy": energy})
+    pt = energy_point(speed, pb_kw, sized, drive)
+    notes.extend(pt.notes)
+    return Sizing(speed, target_range_nm, pb_kw, p, energy, 1000 * energy / se, 1000 * energy / ed, se, ed,
+                  pt.endurance_h, pt.range_nm, c_set, notes)
