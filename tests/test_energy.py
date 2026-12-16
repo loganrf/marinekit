@@ -114,3 +114,37 @@ def test_rows_from_objects_and_skips():
     with pytest.raises(ValueError):
         battery_range([], Battery(1.0), Drive())
     assert not math.isnan(r.points[0].range_nm)
+
+
+# -- battery sizing (EL3, V-13) ----------------------------------------------------------------------
+
+from marinekit.energy import size_battery  # noqa: E402
+
+
+@pytest.mark.parametrize("chem,target", [("lfp", 20.0), ("nmc", 60.0), ("lead", 5.0), ("lead", 200.0)])
+def test_v13_sizing_round_trip(chem, target):
+    """The sized battery, run back through the range, gives the target range (both Peukert branches)."""
+    b = Battery(1.0, voltage=48, chemistry=chem, c_rate=20)
+    d = Drive(motor_eta=0.9, ctrl_eta=0.95, hotel=0.3)
+    s = size_battery(4.0, 2.0, target, b, d)
+    assert not s.c_rate_sets_size
+    assert s.range_nm == pytest.approx(target, rel=1e-9)
+    se = {"lfp": 120, "nmc": 160, "lead": 35}[chem]
+    assert s.mass_kg == pytest.approx(1000 * s.energy_kwh / se, rel=1e-12)
+
+
+def test_sizing_c_rate_and_inputs():
+    b = Battery(1.0, chemistry="lead")          # C 0.2
+    s = size_battery(4.0, 2.0, 1.0, b, Drive(), specific_energy=40, energy_density=90)
+    assert s.c_rate_sets_size and s.range_nm > 1.0
+    assert s.energy_kwh == pytest.approx(s.p_draw_kw / 0.2, rel=1e-12)
+    assert any("C-rate limit" in n for n in s.notes)
+    assert s.mass_kg == pytest.approx(s.energy_kwh * 25, rel=1e-12)
+    with pytest.raises(ValueError):
+        size_battery(4.0, 2.0, 0.0, b, Drive())
+    # The same numbers as the Rust test sizing_matches_python.
+    s = size_battery(5.0, 3.0, 30.0, Battery(1.0, voltage=48, chemistry="lfp"), Drive(hotel=0.2))
+    assert s.energy_kwh == pytest.approx(SIZING_RUST, rel=1e-9)
+
+
+SIZING_RUST = 30.733026314764157

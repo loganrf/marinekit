@@ -80,3 +80,24 @@ R      = t V,   e = P_draw / V
 eta_bus 1, motor 0.9, controller 0.95, hotel 300 W, no margin. PB 0.03, 0.2 and 0.8 kW at 1, 2 and
 4 kn. Each value agrees with the hand calculation to 1e-12. The best-range speed is 2.6468 kn in
 both languages.
+
+## Battery sizing (EL3)
+
+`size_battery(speed, pb_kw, target_range_nm, battery, drive, specific_energy, energy_density)` (Python)
+and `size_battery` (Rust) give the nominal energy for a target range at one speed. The battery gives
+the chemistry and the factors; its energy is not used.
+
+With r = E / (P H), the ratio of the rated current to the current:
+
+- r ≥ 1: t = f E / P, so E = t P / f.
+- r < 1: t = f H r^k, so E = (t / (f H))^(1/k) P H.
+
+Here t = target range / speed and P is the battery power at that speed. If P / E is above the
+C-rate limit, E = P / C-rate and a note says that the C-rate sets the size.
+
+Mass = E / specific energy (Wh/kg) and volume = E / energy density (Wh/L). The defaults are the
+chemistry presets (LFP 120 Wh/kg, 200 Wh/L; NMC 160, 300; lead-acid 35, 80). The volume is a check
+only.
+
+Check V-13: the sized battery, run back through `energy_point`, gives the target range (tests in
+both languages, both Peukert branches).

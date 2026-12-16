@@ -459,6 +459,96 @@ pub fn battery_range(rows: &[(f64, Option<f64>)], battery: &Battery, drive: &Dri
     Ok(EnergyResult { battery: battery.clone(), drive: drive.clone(), points, best_range, notes })
 }
 
+// -- battery sizing (EL3) -----------------------------------------------------------------------
+
+/// The battery for a target range at one speed (as Python `Sizing`).
+#[derive(Clone, Debug)]
+pub struct Sizing {
+    pub speed: f64,
+    pub target_range_nm: f64,
+    pub pb_kw: f64,
+    pub p_draw_kw: f64,
+    pub energy_kwh: f64,
+    pub mass_kg: f64,
+    pub volume_l: f64,
+    pub specific_energy: f64,
+    pub energy_density: f64,
+    pub endurance_h: f64,
+    pub range_nm: f64,
+    pub c_rate_sets_size: bool,
+    pub notes: Vec<String>,
+}
+
+impl Sizing {
+    pub fn to_json(&self) -> Value {
+        json!({"speed": self.speed, "target_range_nm": self.target_range_nm, "pb_kw": self.pb_kw,
+               "p_draw_kw": self.p_draw_kw, "energy_kwh": self.energy_kwh, "mass_kg": self.mass_kg,
+               "volume_l": self.volume_l, "specific_energy": self.specific_energy,
+               "energy_density": self.energy_density, "endurance_h": self.endurance_h, "range_nm": self.range_nm,
+               "c_rate_sets_size": self.c_rate_sets_size, "notes": self.notes})
+    }
+}
+
+/// The nominal battery energy that gives `target_range_nm` at `speed` (kn) and `pb_kw` (as Python
+/// `size_battery`). `battery` gives the chemistry and the factors; its energy is not used.
+pub fn size_battery(speed: f64, pb_kw: f64, target_range_nm: f64, battery: &Battery, drive: &Drive,
+                    specific_energy: Option<f64>, energy_density: Option<f64>) -> Result<Sizing, InputError> {
+    if !(target_range_nm > 0.0) {
+        return Err(InputError { field: "target_range", reason: "must be above 0".into() });
+    }
+    let pre = preset(&battery.chemistry).expect("chemistry");
+    let se = specific_energy.unwrap_or(pre.specific_energy);
+    let ed = energy_density.unwrap_or(pre.energy_density);
+    if !(se > 0.0 && ed > 0.0) {
+        return Err(InputError { field: "specific_energy", reason: "specific energy and energy density must be above 0".into() });
+    }
+    let p = energy_point(speed, pb_kw, battery, drive)?.p_draw_kw;
+    let t = target_range_nm / speed;
+    let (f, h, k) = (battery.usable_fraction(), battery.rated_hours, battery.peukert);
+    let mut energy = if t >= f * h { t * p / f } else { (t / (f * h)).powf(1.0 / k) * p * h };
+    let mut notes = Vec::new();
+    let c_set = p / energy > battery.c_rate + 1e-12;
+    if c_set {
+        energy = p / battery.c_rate;
+        notes.push(format!("the C-rate limit ({}/h) sets the battery size: the range is more than the target", battery.c_rate));
+    }
+    let sized = Battery { energy, ..battery.clone() };
+    let pt = energy_point(speed, pb_kw, &sized, drive)?;
+    notes.extend(pt.notes.iter().cloned());
+    Ok(Sizing { speed, target_range_nm, pb_kw, p_draw_kw: p, energy_kwh: energy, mass_kg: 1000.0 * energy / se,
+                volume_l: 1000.0 * energy / ed, specific_energy: se, energy_density: ed, endurance_h: pt.endurance_h,
+                range_nm: pt.range_nm, c_rate_sets_size: c_set, notes })
+}
+
+#[cfg(test)]
+mod sizing_tests {
+    use super::*;
+
+    fn battery(chem: &str, c_rate: Option<f64>) -> Battery {
+        Battery::new(&BatteryInput { energy: 1.0, voltage: Some(48.0), chemistry: Some(chem.into()), c_rate, ..Default::default() }).unwrap()
+    }
+
+    #[test]
+    fn v13_round_trip() {
+        let d = Drive { motor_eta: MotorEta::Constant(0.9), ctrl_eta: 0.95, hotel: 0.3, ..Default::default() };
+        for (chem, target) in [("lfp", 20.0), ("nmc", 60.0), ("lead", 5.0), ("lead", 200.0)] {
+            let s = size_battery(4.0, 2.0, target, &battery(chem, Some(20.0)), &d, None, None).unwrap();
+            assert!(!s.c_rate_sets_size);
+            assert!((s.range_nm - target).abs() < 1e-9 * target, "{chem} {target} {}", s.range_nm);
+        }
+    }
+
+    #[test]
+    fn sizing_matches_python() {
+        let d = Drive { hotel: 0.2, ..Default::default() };
+        let s = size_battery(5.0, 3.0, 30.0, &battery("lfp", None), &d, None, None).unwrap();
+        assert!((s.energy_kwh - 30.733026314764157).abs() < 1e-9 * 30.7, "{}", s.energy_kwh);
+        let s = size_battery(4.0, 2.0, 1.0, &battery("lead", None), &Drive::default(), Some(40.0), None).unwrap();
+        assert!(s.c_rate_sets_size && s.range_nm > 1.0);
+        assert!(size_battery(4.0, 2.0, 0.0, &battery("lfp", None), &Drive::default(), None, None).is_err());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
