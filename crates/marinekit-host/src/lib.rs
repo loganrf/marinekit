@@ -21,6 +21,13 @@
 //! - `tables`: the tables of the analysis entries, kept in the design and written as CSV and JSON.
 //! - `dialog`: the unit choices of the entry dialogs and the remembered inputs.
 //! - `cfd`: the OpenFOAM case writer and the import of its forces.
+//!
+//! Moved from Shipshape in Shipshape 0.8.0, step 2 (the floating core):
+//! - `hydro`: the hull and the upright waterplane cut (volume, centres, waterplane moments).
+//! - `stab`: the inclined waterplane cut, the floating position (equilibrium) and GZ curves.
+//! - `criteria`: the GZ spline and the criteria engine (each plugin keeps its own sets).
+//! - `loading`: weight items, tanks and loading conditions in the plugin document.
+//! - `damage`: compartments, the flooded hull, the damaged GZ curve and the floodable length.
 pub use marinekit_core as core;
 
 wit_bindgen::generate!({
@@ -36,6 +43,8 @@ pub use craft::plugin::types::{FieldFailure, PluginError};
 
 pub mod assembly;
 pub mod cfd;
+pub mod criteria;
+pub mod damage;
 pub mod dialog;
 pub mod draw;
 pub mod extents;
@@ -43,9 +52,12 @@ pub mod files;
 pub mod fonts;
 pub mod frame;
 pub mod host;
+pub mod hydro;
+pub mod loading;
 pub mod mesh;
 pub mod note;
 pub mod pdf;
+pub mod stab;
 pub mod store;
 pub mod tables;
 pub mod units;

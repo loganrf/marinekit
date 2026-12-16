@@ -49,6 +49,27 @@ entry lists (`dialog::Dialogs`), and the note titles and texts. `note` keeps onl
 case writer still writes the Shipshape names (`shipshape-openfoam/1`, `shipshape-cfd.json`):
 Subshape S3a adds the one-phase case and the names of each plugin.
 
+## What moved in Shipshape 0.8.0, step 2 (the floating core)
+
+| Module | Layer | From |
+|---|---|---|
+| Rust `marinekit-host`: `hydro` (the hull and the upright waterplane cut), `stab` (the inclined cut, equilibrium, GZ), `criteria` (spline and engine), `loading`, `damage` (core) | 2 | Shipshape 0.7.0 plugin |
+| Python `marinekit.hydrostatics` (the hull and the cut helpers), `marinekit.stability` (equilibrium, GZ, deck edge), `marinekit.loading`, `marinekit.damage` (core), `marinekit.assembly` | 2 | `shipshape.hydrostatics`, `.stability`, `.loading`, `.damage`, `.assembly` |
+| Python `marinekit.criteria` (spline, checks, engine) | 1 | `shipshape.criteria` |
+
+What stays in Shipshape: the upright hydrostatic table and its notes, the Bonjean curves, the KN
+table, the stability of a condition against a set, the criteria sets (IS Code 2.2 and 2.3 with the
+weather kinds, 46 CFR 42.20-12, ISO 12217) and the note texts. `criteria::check_set` (Rust) and
+`criteria.assess(..., sets=, other=)` (Python) take the plugin's set and its own kinds.
+`loading::merge_with` takes the plugin's own keys of a loading file (Shipshape: `iso12217`).
+
+The Rust `stab` module has the first host feature of marinekit: `host-0-65` (SolidCraft 0.65 cuts
+the whole hull, not halves). A plugin that uses `stab` turns it on from its own feature of the
+same name for its 0.65 package (Shipshape: `host-0-65 = ["marinekit-host/host-0-65"]`).
+
+The role keys of `assembly` (Rust and Python) are still `shipshape.role`, `shipshape.mass_kg` and
+`shipshape.cg_mm`. Subshape reads its own roles.
+
 ### The tools in a plugin repository
 
 The plugin keeps `plugin/hosts.py`, `plugin/workshop.py`, `plugin/build.sh` and
@@ -59,8 +80,8 @@ that runs `plugin/hosts.py` before the plugin's install installs the pinned mari
 (`pip install --no-deps`): the tools use no third-party package.
 
 Rust `units` is in layer 2 because it reads the Drawing units from the design and formats table
-cells. Planned for Shipshape 0.8.0, steps 2 and 3: the waterplane cut, equilibrium and GZ core, criteria, loading, damage core, booklet, compare, and the
-Python `assembly`. See the Subshape specification.
+cells. Planned for Shipshape 0.8.0, step 3: booklet, compare and the shared drawing parts. See
+the Subshape specification.
 
-The plugin that uses `marinekit-host` keeps the features for SolidCraft versions (`host-0-65`) in
-its own crate. No module here needs one yet.
+A plugin that uses `marinekit-host` lists the features for SolidCraft versions in its own crate
+and plugin/hosts.json, and passes on the ones that marinekit has (`host-0-65`, step 2).
