@@ -1,0 +1,11 @@
+package marinekit:plugin@0.1.0;
+
+// The command-plugin world of SolidCraft 0.62 (craft:plugin@0.2.0), plus the read-only
+// limits query (craft:host@0.1.0) and the dialog hook (capability dialog@0.1). Shipshape and
+// Subshape both build on this world: marinekit-host makes the bindings, and each plugin crate
+// exports its own entries with `marinekit_host::export!`.
+world marine-plugin {
+    include craft:plugin/command-plugin@0.2.0;
+    import craft:host/limits@0.1.0;
+    export craft:plugin/dialog-provider@0.2.0;
+}
