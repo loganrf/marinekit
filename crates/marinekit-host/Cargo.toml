@@ -1,0 +1,12 @@
+[package]
+name = "marinekit-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "marinekit layer 2: the SolidCraft host layer for the Shipshape and Subshape plugins"
+
+[dependencies]
+marinekit-core = { path = "../marinekit-core" }
+serde_json.workspace = true
