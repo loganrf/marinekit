@@ -6,3 +6,14 @@
 code, tests and documents in this repository. Logan gives the requirements and the decisions, and
 reviews and merges the pull requests. Do not use the results for design approval, class, flag or
 safety decisions without an independent check.
+
+The code that two SolidCraft plugins share:
+[Shipshape](https://github.com/loganrf/shipshape) (naval architecture of surface craft) and
+[Subshape](https://github.com/loganrf/subshape) (submerged craft: AUVs, ROVs, submarines).
+
+marinekit has two layers. Layer 1 makes no SolidCraft calls (units, energy, friction, seawater).
+Layer 2 is the SolidCraft host layer (WIT bindings, host calls, frame, mesh, assembly, drawing
+kit). See [docs/layout.md](docs/layout.md).
+
+Status (16 Dec 2026): phase S0a. The host layer (WIT bindings, host calls, frame, mesh, units,
+notes, drawing kit, assembly) moved here from Shipshape 0.6.0. Shipshape 0.7.0 uses it.

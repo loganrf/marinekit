@@ -1,0 +1,11 @@
+[package]
+name = "marinekit-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "marinekit layer 1: marine engineering code with no SolidCraft host calls"
+
+[dependencies]
+serde_json.workspace = true

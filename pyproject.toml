@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "marinekit"
+version = "0.1.0"
+description = "Code that the Shipshape and Subshape SolidCraft plugins share (Python side)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+# Layer 2 (the SolidCraft host layer) needs the solidcraft package. Layer 1 does not.
+host = ["solidcraft>=0.62,<0.66"]
+test = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
