@@ -28,6 +28,12 @@
 //! - `criteria`: the GZ spline and the criteria engine (each plugin keeps its own sets).
 //! - `loading`: weight items, tanks and loading conditions in the plugin document.
 //! - `damage`: compartments, the flooded hull, the damaged GZ curve and the floodable length.
+//!
+//! Moved from Shipshape in Shipshape 0.8.0, step 3 (reports):
+//! - `booklet`: the sheets of a booklet drawing as one PDF.
+//! - `compare`: baselines and the compare of an assembly with a baseline.
+//! - `plots`: the stability and loading result drawings.
+//! - `sheets`: the tank calibration tables drawing.
 pub use marinekit_core as core;
 
 wit_bindgen::generate!({
@@ -42,7 +48,9 @@ pub use craft::plugin::commands;
 pub use craft::plugin::types::{FieldFailure, PluginError};
 
 pub mod assembly;
+pub mod booklet;
 pub mod cfd;
+pub mod compare;
 pub mod criteria;
 pub mod damage;
 pub mod dialog;
@@ -57,6 +65,8 @@ pub mod loading;
 pub mod mesh;
 pub mod note;
 pub mod pdf;
+pub mod plots;
+pub mod sheets;
 pub mod stab;
 pub mod store;
 pub mod tables;

@@ -19,4 +19,5 @@ Status (16 Dec 2026): phase S0a. The host layer (WIT bindings, host calls, frame
 notes, drawing kit, assembly) moved here from Shipshape 0.6.0. Shipshape 0.7.0 uses it.
 Shipshape 0.8.0 moves more shared code here: the extents, table export, dialog units, the OpenFOAM
 case writer and the plugin tools (`marinekit.tools`, the reusable release workflow) in step 1;
-the floating core and the reports in later steps.
+the floating core (waterplane cut, equilibrium and GZ, criteria engine, loading, damage) in step 2;
+the booklet PDF, compare and the shared drawings in step 3.

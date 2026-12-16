@@ -70,6 +70,19 @@ same name for its 0.65 package (Shipshape: `host-0-65 = ["marinekit-host/host-0-
 The role keys of `assembly` (Rust and Python) are still `shipshape.role`, `shipshape.mass_kg` and
 `shipshape.cg_mm`. Subshape reads its own roles.
 
+## What moved in Shipshape 0.8.0, step 3 (reports)
+
+| Module | Layer | From |
+|---|---|---|
+| Rust `marinekit-host`: `booklet` (`book_pdf`: the sheets of a booklet drawing as one PDF; `wrap`), `compare` (baselines, the compare and its drawing), `plots` (the stability and loading result drawings), `sheets` (the tank calibration tables drawing) | 2 | Shipshape 0.7.0 plugin |
+| Python `marinekit.compare` (records, weight groups, the loading data of an assembly, the report) | 2 | `shipshape.compare` |
+
+Each drawing takes its name from the plugin (Shipshape: "Shipshape stability", "Shipshape
+loading", "Shipshape tanks", "Shipshape compare"). What stays in Shipshape: the booklet's
+contents (which entries make its sheets, the cover and the instructions to the master), the runs
+of the conditions of a baseline (they need a criteria set), the other result drawings, the lines
+plan and the arrangement.
+
 ### The tools in a plugin repository
 
 The plugin keeps `plugin/hosts.py`, `plugin/workshop.py`, `plugin/build.sh` and
@@ -80,8 +93,7 @@ that runs `plugin/hosts.py` before the plugin's install installs the pinned mari
 (`pip install --no-deps`): the tools use no third-party package.
 
 Rust `units` is in layer 2 because it reads the Drawing units from the design and formats table
-cells. Planned for Shipshape 0.8.0, step 3: booklet, compare and the shared drawing parts. See
-the Subshape specification.
+cells. With step 3, the move of Shipshape 0.8.0 is complete (see the Subshape specification).
 
 A plugin that uses `marinekit-host` lists the features for SolidCraft versions in its own crate
 and plugin/hosts.json, and passes on the ones that marinekit has (`host-0-65`, step 2).

@@ -8,7 +8,7 @@ import marinekit
 PKG = Path(marinekit.__file__).parent
 
 #: The layer 2 modules (the SolidCraft host layer). Every other module is layer 1.
-LAYER2: set[str] = {"cad", "hydrostatics", "stability", "loading", "damage", "assembly"}
+LAYER2: set[str] = {"cad", "hydrostatics", "stability", "loading", "damage", "assembly", "compare"}
 
 
 def test_version():
