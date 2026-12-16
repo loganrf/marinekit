@@ -1,6 +1,13 @@
-"""marinekit.compare: the weight groups of a baseline (no SolidCraft call)."""
+"""marinekit.compare: the weight groups of a baseline (no SolidCraft call).
 
-from marinekit.compare import LIMITS, _change, group_name
+marinekit.compare is layer 2 (it imports marinekit.cad), so the module needs SolidCraft installed.
+"""
+
+import pytest
+
+pytest.importorskip("solidcraft")
+
+from marinekit.compare import LIMITS, _change, group_name  # noqa: E402
 
 
 def test_group_names():
