@@ -14,6 +14,13 @@
 //! - `note`: design notes.
 //! - `draw`, `fonts`, `pdf`: the drawing kit and PDF output.
 //! - `assembly`: component roles, mass properties and inertia of an assembly (AS-01 to AS-07).
+//!
+//! Moved from Shipshape in Shipshape 0.8.0, step 1:
+//! - `files`: files in the folder that the user approved (the grant `exports`).
+//! - `extents`: the analysis extents (the origin of the ship frame and the box of percent inputs).
+//! - `tables`: the tables of the analysis entries, kept in the design and written as CSV and JSON.
+//! - `dialog`: the unit choices of the entry dialogs and the remembered inputs.
+//! - `cfd`: the OpenFOAM case writer and the import of its forces.
 pub use marinekit_core as core;
 
 wit_bindgen::generate!({
@@ -28,7 +35,11 @@ pub use craft::plugin::commands;
 pub use craft::plugin::types::{FieldFailure, PluginError};
 
 pub mod assembly;
+pub mod cfd;
+pub mod dialog;
 pub mod draw;
+pub mod extents;
+pub mod files;
 pub mod fonts;
 pub mod frame;
 pub mod host;
@@ -36,6 +47,7 @@ pub mod mesh;
 pub mod note;
 pub mod pdf;
 pub mod store;
+pub mod tables;
 pub mod units;
 
 /// An `invalid-input` error for one field.
