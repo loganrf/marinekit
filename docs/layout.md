@@ -63,9 +63,15 @@ weather kinds, 46 CFR 42.20-12, ISO 12217) and the note texts. `criteria::check_
 `criteria.assess(..., sets=, other=)` (Python) take the plugin's set and its own kinds.
 `loading::merge_with` takes the plugin's own keys of a loading file (Shipshape: `iso12217`).
 
-The Rust `stab` module has the first host feature of marinekit: `host-0-65` (SolidCraft 0.65 cuts
-the whole hull, not halves). A plugin that uses `stab` turns it on from its own feature of the
-same name for its 0.65 package (Shipshape: `host-0-65 = ["marinekit-host/host-0-65"]`).
+The Rust `stab` module has the first host feature of marinekit: `host-0-65` (SolidCraft 0.65 and
+newer cut the whole hull, not halves). A plugin that uses `stab` turns it on from its own feature
+of the same name for its packages for 0.65 and newer (Shipshape: `host-0-65 =
+["marinekit-host/host-0-65"]`). SolidCraft 0.66 still refuses the half-hull cut (16 Dec 2026), so
+the 0.66 package also needs it.
+
+`marinekit.cad.SOLIDCRAFT_VERSIONS` is the SolidCraft versions that marinekit is tested with
+(0.62 and 0.66 since 16 Dec 2026). The `plugin/hosts.json` of each plugin must name the same
+versions (`tests/test_hosts.py` of the plugin checks it).
 
 The role keys of `assembly` (Rust and Python) are still `shipshape.role`, `shipshape.mass_kg` and
 `shipshape.cg_mm`. Subshape reads its own roles.

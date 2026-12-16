@@ -13,7 +13,7 @@ dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]
 # Layer 2 (the SolidCraft host layer) needs the solidcraft package. Layer 1 does not.
-host = ["solidcraft>=0.62,<0.66"]
+host = ["solidcraft>=0.62,<0.67"]
 test = ["pytest>=8"]
 
 [tool.setuptools.packages.find]
