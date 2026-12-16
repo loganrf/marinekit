@@ -15,5 +15,5 @@ marinekit has two layers. Layer 1 makes no SolidCraft calls (units, energy, fric
 Layer 2 is the SolidCraft host layer (WIT bindings, host calls, frame, mesh, assembly, drawing
 kit). See [docs/layout.md](docs/layout.md).
 
-Status (16 Dec 2026): skeleton. The modules move here from Shipshape in phase S0a of the
-Subshape specification; Shipshape 0.7.0 uses them.
+Status (16 Dec 2026): phase S0a. The host layer (WIT bindings, host calls, frame, mesh, units,
+notes, drawing kit, assembly) moved here from Shipshape 0.6.0. Shipshape 0.7.0 uses it.

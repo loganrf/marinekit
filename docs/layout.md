@@ -23,3 +23,20 @@ Rules:
 - Python: `marinekit @ git+https://github.com/loganrf/marinekit@v0.1.0`.
 
 A plugin moves to a new marinekit tag in a normal PR.
+
+## What is here (Shipshape 0.7.0, phase S0a)
+
+| Module | Layer | From |
+|---|---|---|
+| Rust `marinekit-host`: `frame`, `host`, `mesh`, `store`, `units`, `note`, `draw`, `fonts`, `pdf`, `assembly`, `invalid`, WIT bindings | 2 | Shipshape 0.6.0 plugin |
+| Python `marinekit.units`, `marinekit.frame` | 1 | Shipshape 0.6.0 |
+| Python `marinekit.cad` | 2 | Shipshape 0.6.0 |
+| `energy` (Rust and Python) | 1 | New (EL1, battery thread) |
+
+Rust `units` is in layer 2 because it reads the Drawing units from the design and formats table
+cells. Planned for Shipshape 0.8.0: `extents`, `tables`, `dialog`, `sheets`, `plots`, `cfd`, the
+waterplane cut, equilibrium and GZ core, criteria, loading, damage core, booklet, compare, and the
+Python `assembly`. See the Subshape specification.
+
+The plugin that uses `marinekit-host` keeps the features for SolidCraft versions (`host-0-65`) in
+its own crate. No module here needs one yet.

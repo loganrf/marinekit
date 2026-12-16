@@ -26,3 +26,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --workspace
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build --release -p marinekit-host --target wasm32-unknown-unknown

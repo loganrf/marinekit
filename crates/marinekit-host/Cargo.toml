@@ -11,3 +11,4 @@ description = "marinekit layer 2: the SolidCraft host layer for the Shipshape an
 marinekit-core = { path = "../marinekit-core" }
 serde_json.workspace = true
 wit-bindgen = "0.63"
+miniz_oxide = "0.8"
