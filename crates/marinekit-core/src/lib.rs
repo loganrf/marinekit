@@ -6,3 +6,4 @@
 //! - `seawater`, `friction` (planned, S1 and S2).
 //! - `energy` (EL1, EL2): battery, drive, thruster data, endurance and range.
 pub mod energy;
+pub mod thruster;
