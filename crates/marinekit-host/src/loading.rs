@@ -359,8 +359,13 @@ fn cut_from_hull(hull: &Hull, name: &str, bx: &Value) -> Result<Vec<String>, Plu
     Ok(pieces)
 }
 
-/// One tank at a fill (WT-04): the keys of `loading.TankState`. Leaves the design as it found it.
+/// One tank at a fill (WT-04): the keys of `loading.TankState`. Leaves the design as it found it,
+/// also when it fails (`host::guarded`).
 fn fill(hull: &Hull, tank: &Value, how: &Value) -> Result<Value, PluginError> {
+    host::guarded(|| fill_tank(hull, tank, how))
+}
+
+fn fill_tank(hull: &Hull, tank: &Value, how: &Value) -> Result<Value, PluginError> {
     let cp0 = host::checkpoint()?;
     let tb = TankBody::new(hull, tank)?;
     let name = &tb.name;
@@ -396,8 +401,13 @@ fn state(tb: &TankBody, hull: &Hull, z: f64, rho: f64) -> Result<Value, PluginEr
 }
 
 /// A tank calibration table (WT-05): the tank at `n` equal steps of the sounding from empty to
-/// full, as `loading.calibration`. Leaves the design as it found it.
+/// full, as `loading.calibration`. Leaves the design as it found it, also when it fails
+/// (`host::guarded`).
 pub fn calibration(hull: &Hull, tank: &Value, n: usize) -> Result<Vec<Value>, PluginError> {
+    host::guarded(|| calibrate(hull, tank, n))
+}
+
+fn calibrate(hull: &Hull, tank: &Value, n: usize) -> Result<Vec<Value>, PluginError> {
     let cp0 = host::checkpoint()?;
     let tb = TankBody::new(hull, tank)?;
     let rho = tank["density"].as_f64().unwrap_or(1.0);

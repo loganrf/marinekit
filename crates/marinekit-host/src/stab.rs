@@ -450,8 +450,14 @@ pub fn equilibrium(hull: &Hull, displacement: f64, g_m: V3, x_ref: Option<f64>, 
 }
 
 /// `equilibrium` with the compartments `flooded` open to the sea (DS-03).
+/// If it fails, the model is as it was before (`host::guarded`).
 pub fn equilibrium_flooded(hull: &Hull, displacement: f64, g_m: V3, x_ref: Option<f64>, gm: bool, flooded: &[Value])
                            -> Result<Value, PluginError> {
+    host::guarded(|| solve_equilibrium(hull, displacement, g_m, x_ref, gm, flooded))
+}
+
+fn solve_equilibrium(hull: &Hull, displacement: f64, g_m: V3, x_ref: Option<f64>, gm: bool, flooded: &[Value])
+                     -> Result<Value, PluginError> {
     let g = scale(g_m, 1e3);
     let mut fl = Floater::flooded(hull, x_ref, flooded)?;
     let v0 = target_volume(hull, displacement);
@@ -513,11 +519,19 @@ pub fn gz_curve(hull: &Hull, displacement: f64, g_m: V3, heels: &[f64], points: 
     gz_curve_flooded(hull, displacement, g_m, heels, points, x_ref, free_trim, &[], progress)
 }
 
-/// `gz_curve` with the compartments `flooded` open to the sea (DS-04).
+/// `gz_curve` with the compartments `flooded` open to the sea (DS-04). If it fails, the model is
+/// as it was before (`host::guarded`).
 #[allow(clippy::too_many_arguments)]
 pub fn gz_curve_flooded(hull: &Hull, displacement: f64, g_m: V3, heels: &[f64], points: &[(String, V3)],
-                        x_ref: Option<f64>, free_trim: bool, flooded: &[Value], mut progress: impl FnMut(f64))
+                        x_ref: Option<f64>, free_trim: bool, flooded: &[Value], progress: impl FnMut(f64))
                         -> Result<GzCurve, PluginError> {
+    host::guarded(|| solve_gz_curve(hull, displacement, g_m, heels, points, x_ref, free_trim, flooded, progress))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_gz_curve(hull: &Hull, displacement: f64, g_m: V3, heels: &[f64], points: &[(String, V3)],
+                  x_ref: Option<f64>, free_trim: bool, flooded: &[Value], mut progress: impl FnMut(f64))
+                  -> Result<GzCurve, PluginError> {
     let g = scale(g_m, 1e3);
     let pts: Vec<(String, V3)> = points.iter().map(|(k, p)| (k.clone(), scale(*p, 1e3))).collect();
     let mut fl = Floater::flooded(hull, x_ref, flooded)?;
@@ -610,8 +624,10 @@ fn first_under(points: &[GzPoint], x_ref: f64, p: V3) -> Option<f64> {
 
 /// The upright, even-keel LCB (m) for a displacement (t).
 pub fn upright_lcb(hull: &Hull, displacement: f64, x_ref: Option<f64>) -> Result<f64, PluginError> {
-    let mut fl = Floater::new(hull, x_ref)?;
-    let im = fl.upright_draft(target_volume(hull, displacement), 0.0, 0.0)?;
-    fl.finish()?;
-    Ok(im.cob[0] * 1e-3)
+    host::guarded(|| {
+        let mut fl = Floater::new(hull, x_ref)?;
+        let im = fl.upright_draft(target_volume(hull, displacement), 0.0, 0.0)?;
+        fl.finish()?;
+        Ok(im.cob[0] * 1e-3)
+    })
 }

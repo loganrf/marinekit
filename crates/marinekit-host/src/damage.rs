@@ -131,7 +131,12 @@ pub fn flood_parts(hull: &Hull, compartments: &[Value]) -> Result<Vec<(String, f
 }
 
 /// GM (m) of the damaged ship held upright (heel 0, free trim), as 46 CFR 42.20-12 (d).
+/// If it fails, the model is as it was before (`host::guarded`).
 pub fn upright_gm(hull: &Hull, flooded: &[Value], displacement: f64, g_m: V3, x_ref: Option<f64>) -> Result<f64, PluginError> {
+    host::guarded(|| solve_upright_gm(hull, flooded, displacement, g_m, x_ref))
+}
+
+fn solve_upright_gm(hull: &Hull, flooded: &[Value], displacement: f64, g_m: V3, x_ref: Option<f64>) -> Result<f64, PluginError> {
     let g = [g_m[0] * 1e3, g_m[1] * 1e3, g_m[2] * 1e3];
     let mut fl = stab::Floater::flooded(hull, x_ref, flooded)?;
     let v0 = displacement / hull.density * 1e9;

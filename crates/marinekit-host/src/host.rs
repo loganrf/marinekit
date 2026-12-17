@@ -126,3 +126,78 @@ pub fn restore(cp: &Value, keep: bool) -> Result<(), PluginError> {
     call("edit.restore_checkpoint", json!({"checkpoint": cp, "keep": keep}))?;
     Ok(())
 }
+
+/// Runs an analysis that cuts the model and, when it fails, puts the model back as it was before
+/// it. Without this, a failed search (for example a craft that is nearly awash) stops with the
+/// hull cut, and the next analysis of the same run measures the cut pieces. On success the
+/// analysis has already undone its own cuts.
+pub fn guarded<T>(f: impl FnOnce() -> Result<T, PluginError>) -> Result<T, PluginError> {
+    guard_with(checkpoint, |cp| restore(cp, false), f)
+}
+
+/// `guarded` with the checkpoint calls given, for the tests.
+fn guard_with<C, T>(save: impl FnOnce() -> Result<C, PluginError>, back: impl FnOnce(&C) -> Result<(), PluginError>,
+                    f: impl FnOnce() -> Result<T, PluginError>) -> Result<T, PluginError> {
+    let cp = save()?;
+    let r = f();
+    if r.is_err() {
+        back(&cp)?;
+    }
+    r
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    /// A model of the design: the bodies, and the checkpoints as copies of them.
+    #[derive(Default)]
+    struct Model {
+        bodies: RefCell<Vec<String>>,
+        restores: RefCell<u32>,
+    }
+
+    impl Model {
+        fn save(&self) -> Result<Vec<String>, PluginError> {
+            Ok(self.bodies.borrow().clone())
+        }
+        fn back(&self, cp: &[String]) -> Result<(), PluginError> {
+            *self.bodies.borrow_mut() = cp.to_vec();
+            *self.restores.borrow_mut() += 1;
+            Ok(())
+        }
+        /// A cut search that cuts the hull and then fails, as near awash (Subshape UW-89).
+        fn failed_search(&self) -> Result<f64, PluginError> {
+            self.bodies.borrow_mut().retain(|b| b != "Hull");
+            self.bodies.borrow_mut().extend(["Hull (1)".to_string(), "Hull (2)".to_string()]);
+            Err(PluginError::Trap("no draft after 60 cuts".into()))
+        }
+    }
+
+    fn model() -> Model {
+        Model { bodies: RefCell::new(vec!["Hull".into(), "Drop weight".into()]), ..Default::default() }
+    }
+
+    #[test]
+    fn a_failed_analysis_leaves_no_cut() {
+        let m = model();
+        let r = guard_with(|| m.save(), |cp| m.back(cp), || m.failed_search());
+        assert!(matches!(r, Err(PluginError::Trap(_))));
+        assert_eq!(*m.bodies.borrow(), ["Hull", "Drop weight"]);
+        assert_eq!(*m.restores.borrow(), 1);
+        // Without the guard the next analysis would see the cut pieces.
+        let m = model();
+        assert!(m.failed_search().is_err());
+        assert!(!m.bodies.borrow().contains(&"Hull".to_string()));
+    }
+
+    #[test]
+    fn a_good_analysis_is_not_restored() {
+        let m = model();
+        let r = guard_with(|| m.save(), |cp| m.back(cp), || Ok(2.5));
+        assert_eq!(r.unwrap(), 2.5);
+        assert_eq!(*m.restores.borrow(), 0);
+    }
+}
