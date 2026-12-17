@@ -62,7 +62,12 @@ struct Part {
 }
 
 /// The upright table at each draft (mm above the baseline). `progress` gets the fraction done.
-pub fn upright(hull: &Hull, drafts: &[f64], mut progress: impl FnMut(f64)) -> Result<Vec<Sums>, PluginError> {
+/// If it fails, the model is as it was before (`host::guarded`).
+pub fn upright(hull: &Hull, drafts: &[f64], progress: impl FnMut(f64)) -> Result<Vec<Sums>, PluginError> {
+    host::guarded(|| upright_sums(hull, drafts, progress))
+}
+
+fn upright_sums(hull: &Hull, drafts: &[f64], mut progress: impl FnMut(f64)) -> Result<Vec<Sums>, PluginError> {
     let fr = hull.frame;
     let whole = host::measure(&hull.bodies)?;
     let (mut z_lo, mut z_hi, mut x_lo, mut x_hi) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);

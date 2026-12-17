@@ -103,3 +103,10 @@ cells. With step 3, the move of Shipshape 0.8.0 is complete (see the Subshape sp
 
 A plugin that uses `marinekit-host` lists the features for SolidCraft versions in its own crate
 and plugin/hosts.json, and passes on the ones that marinekit has (`host-0-65`, step 2).
+
+A cut analysis that fails puts the model back as it was before it (`host::guarded`):
+`stab::equilibrium_flooded`, `stab::gz_curve_flooded`, `stab::upright_lcb`, `damage::upright_gm`,
+`hydro::upright` and the tank fills of `loading` (`evaluate`, `calibration`). Before, a failed
+cut search (for example a craft that is nearly awash) left the hull cut, and the next analysis of
+the same run measured the cut pieces (found by Subshape, UW-89). A run that fails is undone by
+SolidCraft, so this matters only when a plugin goes on after a failed analysis in the same run.
