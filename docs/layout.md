@@ -77,6 +77,10 @@ of the same name for its packages for 0.65 and newer (Shipshape: `host-0-65 =
 ["marinekit-host/host-0-65"]`). SolidCraft 0.66 still refuses the half-hull cut (16 Dec 2026), so
 the 0.66 package also needs it. 0.68 is the same (21 Dec 2026).
 
+SolidCraft 0.68 keeps only the last 16 checkpoints and drops the oldest first. `host::guarded`
+drops its checkpoint after a good run (`host::forget`). Before 0.4.3 it left it, and a run with
+many analyses (the Subshape report) lost its own first checkpoint on 0.68.
+
 `marinekit.cad.SOLIDCRAFT_VERSIONS` is the SolidCraft versions that marinekit is tested with
 (0.62 and 0.68 since 21 Dec 2026). The `plugin/hosts.json` of each plugin must name the same
 versions (`tests/test_hosts.py` of the plugin checks it).
