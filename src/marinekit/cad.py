@@ -17,7 +17,7 @@ import solidcraft as sc
 
 #: The SolidCraft versions (major.minor) this adapter is tested against. They must agree with
 #: plugin/hosts.json (tests/test_hosts.py checks it). Rules: docs/solidcraft-versions.md.
-SOLIDCRAFT_VERSIONS = ("0.62", "0.66")
+SOLIDCRAFT_VERSIONS = ("0.62", "0.68")
 #: The newest tested version.
 SOLIDCRAFT_VERSION = SOLIDCRAFT_VERSIONS[-1]
 

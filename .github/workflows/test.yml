@@ -15,6 +15,8 @@ jobs:
         python: ["3.10", "3.13"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the tags, for tests/test_version.py
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
@@ -29,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        solidcraft: ["0.62.*", "0.66.*"]
+        solidcraft: ["0.62.*", "0.68.*"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

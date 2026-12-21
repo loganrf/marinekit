@@ -5,4 +5,4 @@ both in this package. A layer 1 module must not import ``solidcraft`` or a layer
 See docs/layout.md.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.4.3"

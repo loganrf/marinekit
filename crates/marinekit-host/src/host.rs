@@ -127,21 +127,32 @@ pub fn restore(cp: &Value, keep: bool) -> Result<(), PluginError> {
     Ok(())
 }
 
+/// Drops a checkpoint without a change to the design. SolidCraft keeps only the last 16
+/// checkpoints (0.62 and 0.68 both; the oldest goes first), so a checkpoint that is not used must be dropped:
+/// otherwise an older checkpoint of the caller can be dropped.
+pub fn forget(cp: &Value) -> Result<(), PluginError> {
+    call("edit.restore_checkpoint", json!({"checkpoint": cp, "forget": true}))?;
+    Ok(())
+}
+
 /// Runs an analysis that cuts the model and, when it fails, puts the model back as it was before
 /// it. Without this, a failed search (for example a craft that is nearly awash) stops with the
 /// hull cut, and the next analysis of the same run measures the cut pieces. On success the
-/// analysis has already undone its own cuts.
+/// analysis has already undone its own cuts, and the checkpoint is dropped (see `forget`).
 pub fn guarded<T>(f: impl FnOnce() -> Result<T, PluginError>) -> Result<T, PluginError> {
-    guard_with(checkpoint, |cp| restore(cp, false), f)
+    guard_with(checkpoint, |cp| restore(cp, false), forget, f)
 }
 
 /// `guarded` with the checkpoint calls given, for the tests.
 fn guard_with<C, T>(save: impl FnOnce() -> Result<C, PluginError>, back: impl FnOnce(&C) -> Result<(), PluginError>,
+                    drop: impl FnOnce(&C) -> Result<(), PluginError>,
                     f: impl FnOnce() -> Result<T, PluginError>) -> Result<T, PluginError> {
     let cp = save()?;
     let r = f();
     if r.is_err() {
         back(&cp)?;
+    } else {
+        drop(&cp)?;
     }
     r
 }
@@ -157,6 +168,7 @@ mod tests {
     struct Model {
         bodies: RefCell<Vec<String>>,
         restores: RefCell<u32>,
+        forgotten: RefCell<u32>,
     }
 
     impl Model {
@@ -166,6 +178,10 @@ mod tests {
         fn back(&self, cp: &[String]) -> Result<(), PluginError> {
             *self.bodies.borrow_mut() = cp.to_vec();
             *self.restores.borrow_mut() += 1;
+            Ok(())
+        }
+        fn forget(&self, _cp: &[String]) -> Result<(), PluginError> {
+            *self.forgotten.borrow_mut() += 1;
             Ok(())
         }
         /// A cut search that cuts the hull and then fails, as near awash (Subshape UW-89).
@@ -183,10 +199,11 @@ mod tests {
     #[test]
     fn a_failed_analysis_leaves_no_cut() {
         let m = model();
-        let r = guard_with(|| m.save(), |cp| m.back(cp), || m.failed_search());
+        let r = guard_with(|| m.save(), |cp| m.back(cp), |cp| m.forget(cp), || m.failed_search());
         assert!(matches!(r, Err(PluginError::Trap(_))));
         assert_eq!(*m.bodies.borrow(), ["Hull", "Drop weight"]);
         assert_eq!(*m.restores.borrow(), 1);
+        assert_eq!(*m.forgotten.borrow(), 0);
         // Without the guard the next analysis would see the cut pieces.
         let m = model();
         assert!(m.failed_search().is_err());
@@ -196,8 +213,10 @@ mod tests {
     #[test]
     fn a_good_analysis_is_not_restored() {
         let m = model();
-        let r = guard_with(|| m.save(), |cp| m.back(cp), || Ok(2.5));
+        let r = guard_with(|| m.save(), |cp| m.back(cp), |cp| m.forget(cp), || Ok(2.5));
         assert_eq!(r.unwrap(), 2.5);
         assert_eq!(*m.restores.borrow(), 0);
+        // Its checkpoint is dropped, so that it does not push out an older one of the caller.
+        assert_eq!(*m.forgotten.borrow(), 1);
     }
 }
