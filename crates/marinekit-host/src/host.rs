@@ -128,7 +128,7 @@ pub fn restore(cp: &Value, keep: bool) -> Result<(), PluginError> {
 }
 
 /// Drops a checkpoint without a change to the design. SolidCraft keeps only the last 16
-/// checkpoints (0.68 and newer drop the oldest), so a checkpoint that is not used must be dropped:
+/// checkpoints (0.62 and 0.68 both; the oldest goes first), so a checkpoint that is not used must be dropped:
 /// otherwise an older checkpoint of the caller can be dropped.
 pub fn forget(cp: &Value) -> Result<(), PluginError> {
     call("edit.restore_checkpoint", json!({"checkpoint": cp, "forget": true}))?;
