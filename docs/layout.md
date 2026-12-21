@@ -24,6 +24,14 @@ Rules:
 
 A plugin moves to a new marinekit tag in a normal PR.
 
+## Release
+
+The version is in 3 places: `pyproject.toml` (`[project]`), `Cargo.toml` (`[workspace.package]`)
+and `marinekit.__version__`. Before you push the tag `vX.Y.Z`, set all 3 to `X.Y.Z` in a PR.
+`tests/test_version.py` fails if the 3 do not agree, if the version is older than a tag, or if
+the commit with the tag has a different version. The versions before 0.4.3 stayed at 0.1.0 (the
+tags v0.1.0 to v0.4.2 do not agree with the package).
+
 ## What is here (Shipshape 0.7.0, phase S0a)
 
 | Module | Layer | From |
@@ -67,10 +75,10 @@ The Rust `stab` module has the first host feature of marinekit: `host-0-65` (Sol
 newer cut the whole hull, not halves). A plugin that uses `stab` turns it on from its own feature
 of the same name for its packages for 0.65 and newer (Shipshape: `host-0-65 =
 ["marinekit-host/host-0-65"]`). SolidCraft 0.66 still refuses the half-hull cut (16 Dec 2026), so
-the 0.66 package also needs it.
+the 0.66 package also needs it. 0.68 is the same (21 Dec 2026).
 
 `marinekit.cad.SOLIDCRAFT_VERSIONS` is the SolidCraft versions that marinekit is tested with
-(0.62 and 0.66 since 16 Dec 2026). The `plugin/hosts.json` of each plugin must name the same
+(0.62 and 0.68 since 21 Dec 2026). The `plugin/hosts.json` of each plugin must name the same
 versions (`tests/test_hosts.py` of the plugin checks it).
 
 The role keys of `assembly` (Rust and Python) are still `shipshape.role`, `shipshape.mass_kg` and
