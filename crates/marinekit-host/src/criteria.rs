@@ -110,65 +110,154 @@ pub type Criterion = (&'static str, &'static str, &'static str, f64, f64, bool, 
 pub fn check_set(set: &[Criterion], heels: &[f64], gz: &[f64], gm0: f64, flooding_angle: Option<f64>, gz_tol: f64)
                  -> Result<(Vec<Value>, bool), String> {
     let sp = Spline::new(heels, gz)?;
-    let end = *heels.last().unwrap();
-    let rad = std::f64::consts::PI / 180.0;
     let mut checks = Vec::new();
     let mut all = true;
     for &(id, text, kind, from, to, to_flooding, limit, unit) in set {
-        let mut detail = String::new();
-        let mut flag = "";
-        let stop = match flooding_angle {
-            Some(f) if to_flooding => end.min(f),
-            _ => end,
-        };
-        let value = match kind {
-            "area" => {
-                let mut hi = to;
-                if let Some(f) = flooding_angle.filter(|f| to_flooding && *f < hi) {
-                    hi = f;
-                    detail = format!("to φf = {f:.2}°");
-                }
-                if hi > end {
-                    return Err(format!("criterion {id} needs the GZ curve to {hi}°; it ends at {end}°"));
-                }
-                sp.integral(from, hi) * rad
-            }
-            "gz_max_from" => {
-                if stop > from {
-                    let (v, at) = sp.maximum(from, stop);
-                    detail = format!("at {at:.1}°");
-                    if at_edge(at, stop, end) {
-                        flag = "edge";
-                        detail.push_str(" (the last heel: GZ can be larger at a larger heel)");
-                    }
-                    v
-                } else {
-                    detail = "at nan°".into();
-                    f64::NAN
-                }
-            }
-            "angle_of_max_gz" => {
-                let (top, at) = sp.maximum(heels[0], stop);
-                if !(top > gz_tol) {
-                    flag = "undefined";
-                    detail = "GZ is not positive at any heel: the angle of maximum GZ is not defined".into();
-                    f64::NAN
-                } else {
-                    if at_edge(at, stop, end) {
-                        flag = "edge";
-                        detail = format!("the last heel: the true angle is {end:.1}° or more");
-                    }
-                    at
-                }
-            }
-            _ => gm0,
-        };
-        let passed = !value.is_nan() && value >= limit;
-        all &= passed;
-        checks.push(json!({"id": id, "text": text, "value": value, "limit": limit, "unit": unit,
-                           "margin": value - limit, "passed": passed, "detail": detail, "flag": flag}));
+        let c = check_one(&Check { id, text, kind, from, to, at: 0.0, to_flooding, limit, unit }, &sp, heels, gm0,
+                          flooding_angle, gz_tol)?;
+        all &= c["passed"] == true;
+        checks.push(c);
     }
     Ok((checks, all))
+}
+
+/// The kinds of criteria that `check_json` knows, as `marinekit.criteria.assess`.
+pub const KINDS: [&str; 5] = ["area", "gz_max_from", "angle_of_max_gz", "gm0", "gz_at"];
+
+/// Checks a GZ curve against a criteria set in its JSON form (a user set, as the JSON file of
+/// `marinekit.criteria.load_set`: `name`, `note`, `criteria` with `id`, `text`, `kind`, `from`,
+/// `to`, `to_flooding`, `at`, `min`, `unit`). Returns the checks and true when all pass. A
+/// kind that is not in `KINDS`, or a missing limit, is an error.
+pub fn check_json(set: &Value, heels: &[f64], gz: &[f64], gm0: f64, flooding_angle: Option<f64>, gz_tol: f64)
+                  -> Result<(Vec<Value>, bool), String> {
+    let list = set_criteria(set)?;
+    let sp = Spline::new(heels, gz)?;
+    let mut checks = Vec::new();
+    let mut all = true;
+    for c in list {
+        let id = c["id"].as_str().unwrap_or("");
+        let f = |k: &str| c[k].as_f64().unwrap_or(0.0);
+        let one = Check { id, text: c["text"].as_str().unwrap_or(id), kind: c["kind"].as_str().unwrap_or(""),
+                          from: f("from"), to: f("to"), at: f("at"), to_flooding: c["to_flooding"].as_bool().unwrap_or(false),
+                          limit: c["min"].as_f64().unwrap_or(f64::NAN), unit: c["unit"].as_str().unwrap_or("") };
+        let v = check_one(&one, &sp, heels, gm0, flooding_angle, gz_tol)?;
+        all &= v["passed"] == true;
+        checks.push(v);
+    }
+    Ok((checks, all))
+}
+
+/// The criteria of a set in its JSON form, checked: each has an `id`, a kind of `KINDS`, a number
+/// `min`, `to` for `area` and `at` for `gz_at`.
+pub fn set_criteria(set: &Value) -> Result<&Vec<Value>, String> {
+    if !set["name"].is_string() {
+        return Err("a criteria set needs a name".into());
+    }
+    let list = set["criteria"].as_array().filter(|a| !a.is_empty())
+        .ok_or("a criteria set needs a list \"criteria\" with one criterion or more")?;
+    for (i, c) in list.iter().enumerate() {
+        let id = c["id"].as_str().ok_or(format!("criterion {} has no id", i + 1))?;
+        let kind = c["kind"].as_str().unwrap_or("");
+        if !KINDS.contains(&kind) {
+            return Err(format!("criterion {id}: unknown kind {kind:?}; use {}", KINDS.join(", ")));
+        }
+        if !c["min"].is_number() {
+            return Err(format!("criterion {id}: give the limit \"min\" as a number"));
+        }
+        for (k, needs) in [("to", kind == "area"), ("at", kind == "gz_at")] {
+            if needs && !c[k].is_number() {
+                return Err(format!("criterion {id}: give \"{k}\" (degrees)"));
+            }
+        }
+    }
+    Ok(list)
+}
+
+/// The largest heel (degrees) that a set in its JSON form needs on the GZ curve: the end of each
+/// area (with `to_flooding`, φf can stop it before) and each `gz_at` angle.
+pub fn json_needs_heel(set: &Value) -> f64 {
+    set["criteria"].as_array().into_iter().flatten().map(|c| match c["kind"].as_str() {
+        Some("area") if !c["to_flooding"].as_bool().unwrap_or(false) => c["to"].as_f64().unwrap_or(0.0),
+        Some("gz_at") => c["at"].as_f64().unwrap_or(0.0),
+        _ => 0.0,
+    }).fold(0.0, f64::max)
+}
+
+/// One criterion.
+struct Check<'a> {
+    id: &'a str,
+    text: &'a str,
+    kind: &'a str,
+    from: f64,
+    to: f64,
+    at: f64,
+    to_flooding: bool,
+    limit: f64,
+    unit: &'a str,
+}
+
+fn check_one(c: &Check, sp: &Spline, heels: &[f64], gm0: f64, flooding_angle: Option<f64>, gz_tol: f64) -> Result<Value, String> {
+    let (id, from, to) = (c.id, c.from, c.to);
+    let end = *heels.last().unwrap();
+    let rad = std::f64::consts::PI / 180.0;
+    let mut detail = String::new();
+    let mut flag = "";
+    let stop = match flooding_angle {
+        Some(f) if c.to_flooding => end.min(f),
+        _ => end,
+    };
+    let value = match c.kind {
+        "area" => {
+            let mut hi = to;
+            if let Some(f) = flooding_angle.filter(|f| c.to_flooding && *f < hi) {
+                hi = f;
+                detail = format!("to φf = {f:.2}°");
+            }
+            if hi > end {
+                return Err(format!("criterion {id} needs the GZ curve to {hi}°; it ends at {end}°"));
+            }
+            sp.integral(from, hi) * rad
+        }
+        "gz_max_from" => {
+            if stop > from {
+                let (v, at) = sp.maximum(from, stop);
+                detail = format!("at {at:.1}°");
+                if at_edge(at, stop, end) {
+                    flag = "edge";
+                    detail.push_str(" (the last heel: GZ can be larger at a larger heel)");
+                }
+                v
+            } else {
+                detail = "at nan°".into();
+                f64::NAN
+            }
+        }
+        "angle_of_max_gz" => {
+            let (top, at) = sp.maximum(heels[0], stop);
+            if !(top > gz_tol) {
+                flag = "undefined";
+                detail = "GZ is not positive at any heel: the angle of maximum GZ is not defined".into();
+                f64::NAN
+            } else {
+                if at_edge(at, stop, end) {
+                    flag = "edge";
+                    detail = format!("the last heel: the true angle is {end:.1}° or more");
+                }
+                at
+            }
+        }
+        "gm0" => gm0,
+        "gz_at" => {
+            if c.at > end {
+                return Err(format!("criterion {id} needs the GZ curve to {}°; it ends at {end}°", c.at));
+            }
+            sp.at(c.at)
+        }
+        k => return Err(format!("criterion {id}: unknown kind {k:?}")),
+    };
+    let passed = !value.is_nan() && value >= c.limit;
+    Ok(json!({"id": id, "text": c.text, "value": value, "limit": c.limit, "unit": c.unit,
+              "margin": value - c.limit, "passed": passed, "detail": detail, "flag": flag}))
 }
 
 /// True when a maximum at `at` is at the last computed heel `end` (not at a stop before it, such
@@ -201,5 +290,32 @@ mod tests {
         assert_eq!(checks[2]["passed"], false);
         assert!(!all);
         assert!(check_set(&[("x", "Area to 100°", "area", 0.0, 100.0, false, 0.1, "m·rad")], &heels, &gz, 0.5, None, 1e-6).is_err());
+    }
+
+    /// A user set in its JSON form gives the same checks as the built-in form, and `gz_at`.
+    #[test]
+    fn json_set() {
+        let heels: Vec<f64> = (0..=12).map(|i| i as f64 * 5.0).collect();
+        let gz: Vec<f64> = heels.iter().map(|h| 0.5 * h.to_radians().sin()).collect();
+        let set = json!({"name": "Mine", "criteria": [
+            {"id": "a", "text": "Area 0° to 30°", "kind": "area", "from": 0, "to": 30, "min": 0.055, "unit": "m·rad"},
+            {"id": "g", "kind": "gz_at", "at": 30, "min": 0.2, "unit": "m"},
+            {"id": "m", "kind": "gm0", "min": 0.6}]});
+        let (checks, all) = check_json(&set, &heels, &gz, 0.5, None, 1e-6).unwrap();
+        let (fixed, _) = check_set(&[("a", "Area 0° to 30°", "area", 0.0, 30.0, false, 0.055, "m·rad")], &heels, &gz, 0.5,
+                                   None, 1e-6).unwrap();
+        assert_eq!(checks[0], fixed[0]);
+        assert!((checks[1]["value"].as_f64().unwrap() - 0.25).abs() < 1e-4);
+        assert_eq!(checks[1]["text"], "g");
+        assert!(!all && checks[2]["passed"] == false);
+        assert_eq!(json_needs_heel(&set), 30.0);
+        for (bad, msg) in [(json!({"criteria": []}), "needs a name"),
+                           (json!({"name": "x", "criteria": [{"id": "z", "kind": "rolls", "min": 1}]}), "unknown kind"),
+                           (json!({"name": "x", "criteria": [{"id": "z", "kind": "gz_at", "min": 1}]}), "give \"at\""),
+                           (json!({"name": "x", "criteria": [{"id": "z", "kind": "gm0"}]}), "\"min\"")] {
+            assert!(set_criteria(&bad).unwrap_err().contains(msg), "{msg}");
+        }
+        let far = json!({"name": "x", "criteria": [{"id": "z", "kind": "gz_at", "at": 70, "min": 0}]});
+        assert!(check_json(&far, &heels, &gz, 0.5, None, 1e-6).unwrap_err().contains("to 70°"));
     }
 }
