@@ -90,6 +90,9 @@ pub struct Floater<'a> {
     pub total: f64,
     pub evaluations: u32,
     dirty: bool,
+    /// The exact extent of each part along a waterplane normal: (normal, min, max) about the
+    /// centre of the part's box (`extent_along`), kept for the next waterplanes.
+    support: Vec<Option<(V3, f64, f64)>>,
 }
 
 /// Cut the hull in two at x_ref before the waterplane cuts (the plugin's stand-in for the R-03
@@ -141,7 +144,8 @@ impl<'a> Floater<'a> {
         let weights: Vec<f64> = parts.iter().map(|b| wt[&b.name]).collect();
         let total = parts.iter().zip(&weights).map(|(b, w)| w * b.volume).sum();
         let cp = host::checkpoint()?;
-        Ok(Floater { hull, parts, weights, cp0, cp, x0, x1, y0, y1, z0, z1, x_ref, total, evaluations: 0, dirty: false })
+        Ok(Floater { hull, parts, weights, cp0, cp, x0, x1, y0, y1, z0, z1, x_ref, total, evaluations: 0, dirty: false,
+                     support: Vec::new() })
     }
 
     /// Undoes all the cuts.
@@ -164,7 +168,8 @@ impl<'a> Floater<'a> {
         let o = fr.to_model(origin);
         let mut cand = Vec::new();
         let mut cand_w = Vec::new();
-        for (b, &w) in self.parts.iter().zip(&self.weights) {
+        self.support.resize(self.parts.len(), None);
+        for (i, (b, &w)) in self.parts.iter().zip(&self.weights).enumerate() {
             let (mut dmin, mut dmax) = (f64::INFINITY, f64::NEG_INFINITY);
             for x in [b.lo[0], b.hi[0]] {
                 for y in [b.lo[1], b.hi[1]] {
@@ -180,9 +185,18 @@ impl<'a> Floater<'a> {
                 cand_w.push(w);
             } else if dmin < -ON_PLANE {
                 self.dirty = true;
-                for piece in host::split(&b.name, o, n)? {
-                    cand.push(piece);
+                // The box is conservative: a body of a multihull (the windward hull of a
+                // catamaran) can be all on one side of a heeled plane while its box crosses
+                // it, and a split that does not cut fails the run. The exact extent decides.
+                let (lo, hi) = if dmax > ON_PLANE { part_extent(&mut self.support[i], b, o, n)? } else { (dmin, dmax) };
+                if hi <= ON_PLANE {
+                    cand.push(b.name.clone());
                     cand_w.push(w);
+                } else if lo < -ON_PLANE {
+                    for piece in host::split(&b.name, o, n)? {
+                        cand.push(piece);
+                        cand_w.push(w);
+                    }
                 }
             }
         }
@@ -630,4 +644,54 @@ pub fn upright_lcb(hull: &Hull, displacement: f64, x_ref: Option<f64>) -> Result
         fl.finish()?;
         Ok(im.cob[0] * 1e-3)
     })
+}
+
+/// The exact extent (mm) of a body along the unit direction `n` (model), from the point `o`: the
+/// box of a copy turned about `o` so that `n` is the model's z axis. (A box of the body itself is
+/// exact only along the model axes.)
+fn extent_along(body: &str, o: V3, n: V3) -> Result<(f64, f64), PluginError> {
+    let axis = cross(n, [0.0, 0.0, 1.0]);
+    let s = dot(axis, axis).sqrt();
+    let angle = s.atan2(n[2]).to_degrees();
+    if s <= 1e-12 {
+        // n is the z axis (or its opposite): the box is exact.
+        let b = host::measure(&[body.to_string()])?.remove(0);
+        let (lo, hi) = (b.lo[2] - o[2], b.hi[2] - o[2]);
+        return Ok(if n[2] > 0.0 { (lo, hi) } else { (-hi, -lo) });
+    }
+    let r = host::call("solid.move", json!({"bodies": [body], "copy": true, "axis": scale(axis, 1.0 / s), "angle": angle,
+                                            "origin": o}))?;
+    let copy: Vec<String> = r["created_bodies"].as_array().into_iter().flatten()
+        .filter_map(|v| v.as_str().map(str::to_string)).collect();
+    let b = host::measure(&copy)?.into_iter().next()
+        .ok_or_else(|| PluginError::Trap(format!("solid.move made no copy of {body}")))?;
+    host::call("solid.remove", json!({"bodies": copy}))?;
+    Ok((b.lo[2] - o[2], b.hi[2] - o[2]))
+}
+
+/// Bounds (mm) of the extent of a part along `n` from `o`: from the extent `kept` for a near
+/// normal when the bounds decide the side, else exact (`extent_along`). The extent about the
+/// box centre c changes by at most ρ·|n − n0| (ρ: half the box diagonal).
+fn part_extent(kept: &mut Option<(V3, f64, f64)>, b: &Body, o: V3, n: V3) -> Result<(f64, f64), PluginError> {
+    let c = scale([b.lo[0] + b.hi[0], b.lo[1] + b.hi[1], b.lo[2] + b.hi[2]], 0.5);
+    let d = sub(b.hi, b.lo);
+    let rho = 0.5 * dot(d, d).sqrt();
+    let off = dot(sub(c, o), n);
+    if let Some((n0, lo0, hi0)) = *kept {
+        let dn = sub(n, n0);
+        let e = rho * dot(dn, dn).sqrt();
+        let (lo, hi) = (lo0 + off, hi0 + off);
+        if hi + e <= ON_PLANE {
+            return Ok((lo - e, hi + e));          // all below
+        }
+        if lo - e >= -ON_PLANE {
+            return Ok((lo - e, hi + e));          // all above
+        }
+        if lo + e < -ON_PLANE && hi - e > ON_PLANE {
+            return Ok((lo + e, hi - e));          // the plane cuts it
+        }
+    }
+    let (lo, hi) = extent_along(&b.name, o, n)?;
+    *kept = Some((n, lo - off, hi - off));
+    Ok((lo, hi))
 }
