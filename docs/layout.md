@@ -71,18 +71,19 @@ weather kinds, 46 CFR 42.20-12, ISO 12217) and the note texts. `criteria::check_
 `criteria.assess(..., sets=, other=)` (Python) take the plugin's set and its own kinds.
 `loading::merge_with` takes the plugin's own keys of a loading file (Shipshape: `iso12217`).
 
-The Rust `stab` module has the first host feature of marinekit: `host-0-65` (SolidCraft 0.65 and
-newer cut the whole hull, not halves). A plugin that uses `stab` turns it on from its own feature
-of the same name for its packages for 0.65 and newer (Shipshape: `host-0-65 =
-["marinekit-host/host-0-65"]`). SolidCraft 0.66 still refuses the half-hull cut (16 Dec 2026), so
-the 0.66 package also needs it. 0.68 is the same (21 Dec 2026).
+The Rust `stab` module always cuts the whole hull with the inclined waterplane. SolidCraft 0.65 and
+newer refuse some cuts of a half hull. Until v0.4.2, SolidCraft 0.62 got the half-hull cut, and the
+host feature `host-0-65` changed to the whole-hull cut. SolidCraft 0.62 left the supported versions
+on 31 Dec 2026, so the feature is gone. **A plugin must remove `host-0-65` from its `Cargo.toml` and
+its `plugin/hosts.json` when it pins a marinekit with this change**: Cargo refuses a feature that
+marinekit does not have.
 
-SolidCraft keeps only the last 16 checkpoints and drops the oldest first (0.62 and 0.68 both).
+SolidCraft keeps only the last 16 checkpoints and drops the oldest first (seen on 0.62 and 0.68).
 `host::guarded` drops its checkpoint after a good run (`host::forget`). In v0.4.2 it left it, and
 a run with many analyses (the Subshape report) lost its own first checkpoint.
 
 `marinekit.cad.SOLIDCRAFT_VERSIONS` is the SolidCraft versions that marinekit is tested with
-(0.62 and 0.68 since 21 Dec 2026). The `plugin/hosts.json` of each plugin must name the same
+(0.68, 0.75 and 0.79 since 31 Dec 2026). The `plugin/hosts.json` of each plugin must name the same
 versions (`tests/test_hosts.py` of the plugin checks it).
 
 The role keys of `assembly` (Rust and Python) are still `shipshape.role`, `shipshape.mass_kg` and
@@ -114,7 +115,7 @@ Rust `units` is in layer 2 because it reads the Drawing units from the design an
 cells. With step 3, the move of Shipshape 0.8.0 is complete (see the Subshape specification).
 
 A plugin that uses `marinekit-host` lists the features for SolidCraft versions in its own crate
-and plugin/hosts.json, and passes on the ones that marinekit has (`host-0-65`, step 2).
+and plugin/hosts.json, and passes on the ones that marinekit has (none now; `host-0-65` until v0.4.2).
 
 A cut analysis that fails puts the model back as it was before it (`host::guarded`):
 `stab::equilibrium_flooded`, `stab::gz_curve_flooded`, `stab::upright_lcb`, `damage::upright_gm`,
