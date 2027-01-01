@@ -96,14 +96,14 @@ dependencies = [
 
 [[package]]
 name = "marinekit-core"
-version = "0.1.0"
+version = "0.4.3"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "marinekit-host"
-version = "0.1.0"
+version = "0.4.3"
 dependencies = [
  "marinekit-core",
  "miniz_oxide",

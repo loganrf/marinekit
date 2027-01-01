@@ -13,7 +13,9 @@
 //! direction across the ship, to the low side.
 //!
 //! One difference from the Python code: there are no R-03 retries (a failed command fails the
-//! whole run). The hull is cut in two at x_ref first, and each half is cut by the waterplane.
+//! whole run). The waterplane cuts the whole hull: SolidCraft 0.65 and newer refuse some inclined
+//! cuts of a hull that was cut in two at x_ref first (`BSplineCurve::trim: parameter 0 is outside
+//! the domain`, the 100 ft hull at 15° heel).
 
 use serde_json::{Value, json};
 
@@ -95,14 +97,8 @@ pub struct Floater<'a> {
     support: Vec<Option<(V3, f64, f64)>>,
 }
 
-/// Cut the hull in two at x_ref before the waterplane cuts (the plugin's stand-in for the R-03
-/// retries of the Python code). SolidCraft 0.65 refuses some inclined cuts of such a half
-/// (`BSplineCurve::trim: parameter 0 is outside the domain`, the 100 ft hull at 15° heel) but
-/// cuts the whole hull, so its package cuts the whole hull.
-const PRE_SPLIT: bool = !cfg!(feature = "host-0-65");
-
 impl<'a> Floater<'a> {
-    /// Measures the hull and cuts it in two at x_ref (mm; None: the middle of its length).
+    /// Measures the hull. The waterplanes go through x_ref (mm; None: the middle of its length).
     pub fn new(hull: &'a Hull, x_ref: Option<f64>) -> Result<Floater<'a>, PluginError> {
         Floater::flooded(hull, x_ref, &[])
     }
@@ -122,24 +118,8 @@ impl<'a> Floater<'a> {
         } else {
             crate::damage::flood_parts(hull, flooded)?
         };
-        let mut names = Vec::new();
-        let mut weights = Vec::new();
-        let start_names: Vec<String> = start.iter().map(|(n, _)| n.clone()).collect();
-        let wt: std::collections::HashMap<String, f64> = start.iter().cloned().collect();
-        for b in host::measure(&start_names)?.iter() {
-            let w = &wt[&b.name];
-            let x = fr.extent(b.lo, b.hi, 0);
-            if PRE_SPLIT && x.0 + ON_PLANE < x_ref && x_ref < x.1 - ON_PLANE {
-                for piece in host::split(&b.name, fr.to_model([x_ref, 0.0, 0.0]), fr.fwd)? {
-                    names.push(piece);
-                    weights.push(*w);
-                }
-            } else {
-                names.push(b.name.clone());
-                weights.push(*w);
-            }
-        }
-        let wt: std::collections::HashMap<String, f64> = names.iter().cloned().zip(weights).collect();
+        let names: Vec<String> = start.iter().map(|(n, _)| n.clone()).collect();
+        let wt: std::collections::HashMap<String, f64> = start.into_iter().collect();
         let parts = host::measure(&names)?;
         let weights: Vec<f64> = parts.iter().map(|b| wt[&b.name]).collect();
         let total = parts.iter().zip(&weights).map(|(b, w)| w * b.volume).sum();
