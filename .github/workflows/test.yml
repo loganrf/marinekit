@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        solidcraft: ["0.62.*", "0.68.*"]
+        solidcraft: ["0.68.*", "0.75.*", "0.79.*"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -51,4 +51,3 @@ jobs:
       - run: cargo test --workspace
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo build --release -p marinekit-host --target wasm32-unknown-unknown
-      - run: cargo build --release -p marinekit-host --target wasm32-unknown-unknown --features host-0-65
