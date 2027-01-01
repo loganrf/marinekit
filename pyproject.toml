@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "marinekit"
-version = "0.4.3"
+version = "0.4.4"
 description = "Code that the Shipshape and Subshape SolidCraft plugins share (Python side)"
 readme = "README.md"
 license = "MIT"
