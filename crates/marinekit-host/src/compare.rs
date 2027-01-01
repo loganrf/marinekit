@@ -166,8 +166,11 @@ pub fn check(v: &Value) -> Result<(), PluginError> {
             return Err(invalid("data", format!("a baseline needs `{k}`")));
         }
     }
-    if !matches!(v["criteria"].as_str(), Some("is2008-2.2" | "is2008-general")) {
-        return Err(invalid("data", "the plugin compares only with the criteria is2008-2.2 or is2008-general"));
+    // A built-in set by its name, or a user set itself (a Python baseline with a criteria file).
+    match &v["criteria"] {
+        Value::Object(_) => crate::criteria::set_criteria(&v["criteria"]).map(|_| ()).map_err(|e| invalid("data", e))?,
+        c if matches!(c.as_str(), Some("is2008-2.2" | "is2008-general")) => {}
+        _ => return Err(invalid("data", "the plugin compares with the criteria is2008-2.2, is2008-general or a criteria set")),
     }
     Ok(())
 }
@@ -514,7 +517,7 @@ pub fn note_text(title: &str, c: &Value) -> String {
 /// A baseline as a short text for the note.
 pub fn baseline_text(title: &str, b: &Value, all: &[String]) -> String {
     let mut s = format!("{title} \"{}\" ({}), criteria {}\nHull: {} ({:.3} m³)\n", b["name"].as_str().unwrap_or(""),
-                        b["date"].as_str().unwrap_or(""), b["criteria"].as_str().unwrap_or(""),
+                        b["date"].as_str().unwrap_or(""), b["criteria"].as_str().or(b["criteria"]["name"].as_str()).unwrap_or(""),
                         b["hull"]["bodies"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
                         num(&b["hull"]["volume"]));
     s += "\nWeight group (t, VCG m)\n";

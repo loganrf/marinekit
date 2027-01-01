@@ -203,6 +203,8 @@ def assess(heels: Sequence[float], gz: Sequence[float], gm0: float, criteria: st
         elif kind == "gm0":
             value = gm0
         elif kind == "gz_at":
+            if float(c["at"]) > end:
+                raise ValueError(f"criterion {c['id']} needs the GZ curve to {float(c['at'])}°; it ends at {end}°")
             value = sp(float(c["at"]))
         else:
             raise ValueError(f"unknown criterion kind {kind!r}")
